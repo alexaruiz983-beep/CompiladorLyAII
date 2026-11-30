@@ -1,0 +1,16 @@
+PROGRAM PromedioEstudiante ;
+VAR
+   c1, c2, c3, c4, suma, promedio : REAL ;
+   aprobo : BOOLEAN ;
+BEGIN
+   c1 := 85 ;
+   c2 := 90 ;
+   c3 := 90 ;
+   c4 := 70 ;
+   suma := c1 + c2 + c3 + c4 ;
+   promedio := suma / 4 ;
+   IF promedio >= 70 THEN
+      aprobo := TRUE
+   ELSE
+      aprobo := FALSE
+END .
