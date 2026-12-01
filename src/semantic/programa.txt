@@ -1,0 +1,13 @@
+PROGRAM promedio;
+VAR
+    cal1, cal2, cal3, cal4 : REAL;
+    suma, promedio : REAL;
+BEGIN
+    READ(cal1);
+    READ(cal2);
+    READ(cal3);
+    READ(cal4);
+    suma := cal1 + cal2 + cal3 + cal4;
+    promedio := suma / 4;
+    WRITE(promedio)
+END.
