@@ -1,24 +1,45 @@
 package proyecto_lyaII;
 
-public class Symbol {
-    private String name;
-    private String type;
+import java.util.HashMap;
+import java.util.Map;
 
-    public Symbol(String name, String type) {
-        this.name = name;
-        this.type = type.toUpperCase();
+public class SymbolTable {
+    private Map<String, Symbol> table;
+
+    public SymbolTable() {
+        this.table = new HashMap<>();
     }
 
-    public String getName() {
-        return name;
+    public void insert(String name, String type) throws SemanticException {
+        String key = name.toLowerCase();
+        if (table.containsKey(key)) {
+            throw new SemanticException("Error Semántico: La variable '" + name + "' ya fue declarada.");
+        }
+        Symbol symbol = new Symbol(name, type);
+        table.put(key, symbol);
     }
 
-    public String getType() {
-        return type;
+    public Symbol lookup(String name) {
+        return table.get(name.toLowerCase());
     }
 
-    @Override
-    public String toString() {
-        return "Symbol{name='" + name + "', type='" + type + "'}";
+    public boolean contains(String name) {
+        return table.containsKey(name.toLowerCase());
+    }
+
+    public String getType(String name) throws SemanticException {
+        Symbol symbol = lookup(name);
+        if (symbol == null) {
+            throw new SemanticException("Error Semántico: La variable '" + name + "' no ha sido declarada.");
+        }
+        return symbol.getType();
+    }
+
+    public void printTable() {
+        System.out.println("=== TABLA DE SÍMBOLOS ===");
+        for (Symbol s : table.values()) {
+            System.out.println("Variable: " + s.getName() + " | Tipo: " + s.getType());
+        }
+        System.out.println("=========================\n");
     }
 }
