@@ -1,8 +1,8 @@
-package proyecto_lya2;
+package proyecto_lyaII;
 
 public class Symbol {
     private String name;
-    private String type; // INTEGER, REAL, BOOLEAN
+    private String type;
 
     public Symbol(String name, String type) {
         this.name = name;
