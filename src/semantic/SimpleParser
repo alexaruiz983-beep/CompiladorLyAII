@@ -7,14 +7,20 @@ import java.io.IOException;
 public class SimpleParser {
     private SymbolTable symbolTable = new SymbolTable();
     private SemanticAnalyzer analyzer;
+    private ASTNode raizAST;
 
     public SimpleParser() {
         this.analyzer = new SemanticAnalyzer(this.symbolTable);
     }
 
+    public ASTNode getRaizAST() {
+        return raizAST;
+    }
+
     public void parseFile(String filePath) {
         try (BufferedReader br = new BufferedReader(new FileReader(filePath))) {
             boolean inVarSection = false;
+            raizAST = new ASTNode("PROGRAMA: promedio", null);
             System.out.println("=== LEYENDO ARCHIVO FUENTE: " + filePath + " ===\n");
 
             String line;
@@ -24,25 +30,32 @@ public class SimpleParser {
 
                 String upper = line.toUpperCase();
 
-                if (upper.equals("VAR")) {
+                if (upper.startsWith("PROGRAM")) {
+                    String nom = line.replaceAll("(?i)PROGRAM", "").replace(";", "").trim();
+                    if (!nom.isEmpty()) raizAST.etiqueta = "PROGRAMA: " + nom;
+                } else if (upper.equals("VAR")) {
                     inVarSection = true;
                 } else if (upper.equals("BEGIN")) {
                     inVarSection = false;
                     this.symbolTable.printTable();
+                } else if (upper.startsWith("END")) {
+                    break;
                 } else if (inVarSection && line.contains(":")) {
                     this.processDeclaration(line);
                 } else if (!inVarSection) {
                     if (line.contains(":=")) {
-                        this.processAssignment(line);
+                        raizAST.agregarHijo(this.processAssignment(line));
                     } else if (upper.startsWith("READ") || upper.startsWith("WRITE")) {
-                        this.processReadWrite(line);
+                        raizAST.agregarHijo(this.processReadWrite(line));
                     } else if (upper.startsWith("IF")) {
                         this.processIfCondition(line);
                     }
                 }
             }
 
-            System.out.println("--------------------------------------------------");
+            System.out.println("\n=== AST DECORADO ===");
+            raizAST.imprimir("");
+            System.out.println("--------------------");
             System.out.println("¡ÉXITO! El programa fue analizado y no contiene errores semánticos.");
 
         } catch (IOException e) {
@@ -58,37 +71,41 @@ public class SimpleParser {
         if (parts.length == 2) {
             String[] vars = parts[0].split(",");
             String type = parts[1].trim();
-
             for (String v : vars) {
-                String varName = v.trim();
-                if (!varName.isEmpty()) {
-                    this.analyzer.declareVariable(varName, type);
+                if (!v.trim().isEmpty()) {
+                    this.analyzer.declareVariable(v.trim(), type);
                 }
             }
         }
     }
 
-    private void processReadWrite(String line) throws SemanticException {
+    private ASTNode processReadWrite(String line) throws SemanticException {
         line = line.replace(";", "").trim();
-        int inicio = line.indexOf('(');
+        int ini = line.indexOf('(');
         int fin = line.indexOf(')');
-
-        if (inicio != -1 && fin != -1) {
-            String varName = line.substring(inicio + 1, fin).trim();
+        if (ini != -1 && fin != -1) {
+            String accion = line.substring(0, ini).trim().toUpperCase();
+            String var = line.substring(ini + 1, fin).trim();
             System.out.println("Analizando lectura/escritura: " + line);
-            this.symbolTable.getType(varName);
+            String tipo = this.symbolTable.getType(var);
+            return new ASTNode(accion + "(" + var + ")", tipo);
         }
+        return null;
     }
 
-    private void processAssignment(String line) throws SemanticException {
+    private ASTNode processAssignment(String line) throws SemanticException {
         line = line.replace(";", "").trim();
         String[] parts = line.split(":=");
         String varName = parts[0].trim();
         String expression = parts[1].trim();
 
         System.out.println("Analizando asignación: " + varName + " := " + expression);
-        String exprType = this.inferExpressionType(expression);
-        this.analyzer.validateAssignment(varName, exprType);
+        ASTNode nodoExpr = this.inferExpressionNode(expression);
+        this.analyzer.validateAssignment(varName, nodoExpr.tipo);
+
+        ASTNode nodoAsig = new ASTNode("ASIGNAR: " + varName, this.symbolTable.getType(varName));
+        nodoAsig.agregarHijo(nodoExpr);
+        return nodoAsig;
     }
 
     private void processIfCondition(String line) throws SemanticException {
@@ -96,37 +113,41 @@ public class SimpleParser {
         this.analyzer.validateConditionExpression("BOOLEAN");
     }
 
-    private String inferExpressionType(String expr) throws SemanticException {
+    private ASTNode inferExpressionNode(String expr) throws SemanticException {
         if (expr.equalsIgnoreCase("TRUE") || expr.equalsIgnoreCase("FALSE")) {
-            return "BOOLEAN";
+            return new ASTNode(expr.toUpperCase(), "BOOLEAN");
         }
 
         String[] tokens = expr.split("\\s+");
-        String currentType = null;
-        String lastOp = "+";
+        ASTNode actual = null;
+        String opPendiente = null;
 
         for (String token : tokens) {
             if (token.equals("+") || token.equals("-") || token.equals("*") || token.equals("/")) {
-                lastOp = token;
+                opPendiente = token;
                 continue;
             }
 
-            String tokenType;
+            ASTNode hoja;
             if (token.matches("\\d+")) {
-                tokenType = "INTEGER";
+                hoja = new ASTNode(token, "INTEGER");
             } else if (token.matches("\\d+\\.\\d+")) {
-                tokenType = "REAL";
+                hoja = new ASTNode(token, "REAL");
             } else {
-                tokenType = this.symbolTable.getType(token);
+                hoja = new ASTNode(token, this.symbolTable.getType(token));
             }
 
-            if (currentType == null) {
-                currentType = tokenType;
-            } else {
-                currentType = this.analyzer.checkBinaryOperation(currentType, lastOp, tokenType);
+            if (actual == null) {
+                actual = hoja;
+            } else if (opPendiente != null) {
+                String resTipo = this.analyzer.checkBinaryOperation(actual.tipo, opPendiente, hoja.tipo);
+                ASTNode opNodo = new ASTNode("OP: " + opPendiente, resTipo);
+                opNodo.agregarHijo(actual);
+                opNodo.agregarHijo(hoja);
+                actual = opNodo;
+                opPendiente = null;
             }
         }
-
-        return currentType != null ? currentType : "REAL";
+        return actual;
     }
 }
